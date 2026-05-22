@@ -102,6 +102,53 @@ describe("processCustomEvent", () => {
     );
     expect(handled).toBe(false);
   });
+
+  it("handles hermes.reasoning.delta", () => {
+    const onReasoningDelta = vi.fn();
+    const handled = processCustomEvent(
+      "hermes.reasoning.delta",
+      JSON.stringify({ text: "plan step" }),
+      { onReasoningDelta },
+    );
+    expect(handled).toBe(true);
+    expect(onReasoningDelta).toHaveBeenCalledWith("plan step");
+  });
+
+  it("handles hermes.status.update with hybrid tier", () => {
+    const onAgentStatus = vi.fn();
+    const handled = processCustomEvent(
+      "hermes.status.update",
+      JSON.stringify({
+        kind: "hybrid",
+        text: "edge · model",
+        hybrid_tier: "edge",
+        hybrid_escalated: false,
+      }),
+      { onAgentStatus },
+    );
+    expect(handled).toBe(true);
+    expect(onAgentStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "hybrid", hybrid_tier: "edge" }),
+    );
+  });
+
+  it("handles hermes.status.update usage snapshot", () => {
+    const onAgentStatus = vi.fn();
+    processCustomEvent(
+      "hermes.status.update",
+      JSON.stringify({
+        kind: "usage",
+        text: "",
+        usage: { context_percent: 42, context_max: 100000 },
+      }),
+      { onAgentStatus },
+    );
+    expect(onAgentStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        usage: expect.objectContaining({ context_percent: 42 }),
+      }),
+    );
+  });
 });
 
 // ─── processSseData ─────────────────────────────────────

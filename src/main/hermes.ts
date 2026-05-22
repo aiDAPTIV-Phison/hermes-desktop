@@ -27,6 +27,13 @@ import { pidIsAliveAs, stripAnsi } from "./utils";
 import { readModels } from "./models";
 import { HIDDEN_SUBPROCESS_OPTIONS } from "./process-options";
 import { type Attachment, escapeXmlAttr } from "../shared/attachments";
+import type { AgentStatusPayload } from "../shared/agent-stream";
+import {
+  parseSseBlock,
+  processCustomEvent,
+  processSseData,
+  type ParsedUsage,
+} from "./sse-parser";
 
 const LOCAL_API_URL = "http://127.0.0.1:8642";
 
@@ -201,14 +208,10 @@ export interface ChatCallbacks {
   onDone: (sessionId?: string) => void;
   onError: (error: string) => void;
   onToolProgress?: (tool: string) => void;
-  onUsage?: (usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-    cost?: number;
-    rateLimitRemaining?: number;
-    rateLimitReset?: number;
-  }) => void;
+  onReasoningDelta?: (text: string) => void;
+  onThinkingDelta?: (text: string) => void;
+  onAgentStatus?: (status: AgentStatusPayload) => void;
+  onUsage?: (usage: ParsedUsage) => void;
 }
 
 type ChatContent =
@@ -327,8 +330,6 @@ function sendMessageViaApi(
   let hasContent = false;
   let finished = false; // guard against double callbacks
   let lastError = ""; // capture embedded error messages
-  // Tool progress pattern: `emoji tool_name` or `emoji description`
-  const toolProgressRe = /^`([^\s`]+)\s+([^`]+)`$/;
 
   function finish(error?: string): void {
     if (finished) return;
@@ -384,69 +385,21 @@ function sendMessageViaApi(
     probeReq.end();
   }
 
-  /** Handle a custom SSE event (non-data lines with `event:` prefix). */
-  function processCustomEvent(eventType: string, data: string): void {
-    if (eventType === "hermes.tool.progress" && cb.onToolProgress) {
-      try {
-        const payload = JSON.parse(data);
-        const label = payload.label || payload.tool || "";
-        const emoji = payload.emoji || "";
-        cb.onToolProgress(emoji ? `${emoji} ${label}` : label);
-      } catch {
-        /* malformed — skip */
-      }
-    }
-  }
+  const sseState = { hasContent, lastError };
 
-  function processSseData(data: string): boolean {
-    if (data === "[DONE]") {
-      if (hasContent) {
+  function handleSseData(data: string): boolean {
+    const result = processSseData(data, cb, sseState);
+    hasContent = sseState.hasContent;
+    lastError = sseState.lastError;
+    if (result.done) {
+      if (result.hasContent) {
         finish();
       } else if (lastError) {
         finish(lastError);
       } else {
-        // Streaming returned empty — probe non-streaming to get the real error
         probeRealError();
       }
-      return true; // signals done
-    }
-    try {
-      const parsed = JSON.parse(data);
-
-      // Capture error responses forwarded through SSE
-      if (parsed.error) {
-        lastError = parsed.error.message || JSON.stringify(parsed.error);
-        return false;
-      }
-
-      const choice = parsed.choices?.[0];
-      const delta = choice?.delta;
-
-      // Extract usage from final chunk (with optional cost + rate limit info)
-      if (parsed.usage && cb.onUsage) {
-        cb.onUsage({
-          promptTokens: parsed.usage.prompt_tokens || 0,
-          completionTokens: parsed.usage.completion_tokens || 0,
-          totalTokens: parsed.usage.total_tokens || 0,
-          cost: parsed.usage.cost,
-          rateLimitRemaining: parsed.usage.rate_limit_remaining,
-          rateLimitReset: parsed.usage.rate_limit_reset,
-        });
-      }
-
-      if (delta?.content) {
-        const content = delta.content.trim();
-        // Legacy: Detect tool progress lines injected into content: `🔍 search_web`
-        const match = toolProgressRe.exec(content);
-        if (match && cb.onToolProgress) {
-          cb.onToolProgress(`${match[1]} ${match[2]}`);
-        } else {
-          hasContent = true;
-          cb.onChunk(delta.content);
-        }
-      }
-    } catch {
-      /* malformed chunk — skip */
+      return true;
     }
     return false;
   }
@@ -486,23 +439,14 @@ function sendMessageViaApi(
       let buffer = "";
 
       /** Parse an SSE block which may contain `event:` and `data:` lines. */
-      function processSseBlock(block: string): boolean {
-        let eventType = "";
-        let dataLine = "";
-        for (const line of block.split("\n")) {
-          if (line.startsWith("event: ")) {
-            eventType = line.slice(7).trim();
-          } else if (line.startsWith("data: ")) {
-            dataLine = line.slice(6);
-          }
-        }
-        if (!dataLine) return false;
-        if (eventType) {
-          // Custom event (e.g. hermes.tool.progress) — never signals [DONE]
-          processCustomEvent(eventType, dataLine);
+      function handleSseBlock(block: string): boolean {
+        const parsed = parseSseBlock(block);
+        if (!parsed) return false;
+        if (parsed.eventType) {
+          processCustomEvent(parsed.eventType, parsed.data, cb);
           return false;
         }
-        return processSseData(dataLine);
+        return handleSseData(parsed.data);
       }
 
       res.on("data", (chunk: Buffer) => {
@@ -511,14 +455,14 @@ function sendMessageViaApi(
         buffer = parts.pop() || "";
 
         for (const part of parts) {
-          if (processSseBlock(part)) return;
+          if (handleSseBlock(part)) return;
         }
       });
 
       res.on("end", () => {
         if (buffer.trim()) {
           for (const part of buffer.split("\n\n")) {
-            if (processSseBlock(part)) return;
+            if (handleSseBlock(part)) return;
           }
         }
         // Signal completion — even when no content was received

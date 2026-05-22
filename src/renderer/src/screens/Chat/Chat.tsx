@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatHeader } from "./ChatHeader";
+import { ChatAgentStatus } from "./ChatAgentStatus";
+import { ChatReasoningPanel } from "./ChatReasoningPanel";
 import { ChatEmptyState } from "./ChatEmptyState";
+import type { AgentStatusPayload } from "../../../../shared/agent-stream";
 import { MessageList } from "./MessageList";
 import { ModelPicker } from "./ModelPicker";
 import { useChatScroll } from "./hooks/useChatScroll";
@@ -37,6 +40,12 @@ function Chat({
   const [hermesSessionId, setHermesSessionId] = useState<string | null>(null);
   const [toolProgress, setToolProgress] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageState | null>(null);
+  const [reasoning, setReasoning] = useState("");
+  const [reasoningStreaming, setReasoningStreaming] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<AgentStatusPayload | null>(
+    null,
+  );
+  const [thinkingHint, setThinkingHint] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [remoteMode, setRemoteMode] = useState(false);
   const dragCounter = useRef(0);
@@ -67,6 +76,10 @@ function Chat({
     setToolProgress,
     setIsLoading,
     setUsage,
+    setReasoning,
+    setReasoningStreaming,
+    setAgentStatus,
+    setThinkingHint,
   });
 
   // Reset hermes session when the parent clears messages (new chat).
@@ -115,6 +128,10 @@ function Chat({
     setHermesSessionId(null);
     setUsage(null);
     setToolProgress(null);
+    setReasoning("");
+    setReasoningStreaming(false);
+    setAgentStatus(null);
+    setThinkingHint(null);
   }, [isLoading, hermesSessionId, sessionId, setMessages]);
 
   const localCommands = useLocalCommands({
@@ -126,6 +143,13 @@ function Chat({
     addAgentMessage,
   });
 
+  const handleTurnStart = useCallback(() => {
+    setReasoning("");
+    setReasoningStreaming(false);
+    setAgentStatus(null);
+    setThinkingHint(null);
+  }, []);
+
   const actions = useChatActions({
     profile,
     hermesSessionId,
@@ -134,6 +158,7 @@ function Chat({
     setIsLoading,
     setMessages,
     onSessionStarted,
+    onTurnStart: handleTurnStart,
     chatInputRef,
     localCommands,
   });
@@ -207,6 +232,13 @@ function Chat({
         onToggleFast={toggleFastMode}
         onNewChat={onNewChat}
         onClear={handleClear}
+      />
+
+      <ChatAgentStatus status={agentStatus} thinkingHint={thinkingHint} />
+
+      <ChatReasoningPanel
+        reasoning={reasoning}
+        streaming={reasoningStreaming && isLoading}
       />
 
       <div className="chat-messages" ref={containerRef}>

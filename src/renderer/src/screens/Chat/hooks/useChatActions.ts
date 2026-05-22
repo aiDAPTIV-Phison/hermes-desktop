@@ -15,6 +15,7 @@ interface UseChatActionsArgs {
   setIsLoading: (loading: boolean) => void;
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   onSessionStarted?: () => void;
+  onTurnStart?: () => void;
   chatInputRef: React.RefObject<ChatInputHandle | null>;
   localCommands: LocalCommands;
 }
@@ -41,6 +42,7 @@ export function useChatActions({
   setIsLoading,
   setMessages,
   onSessionStarted,
+  onTurnStart,
   chatInputRef,
   localCommands,
 }: UseChatActionsArgs): UseChatActionsResult {
@@ -99,21 +101,30 @@ export function useChatActions({
       }
 
       setIsLoading(true);
+      onTurnStart?.();
       pushUser(text, "user", attachments);
       onSessionStarted?.();
       await sendToAgent(text, attachments);
     },
-    [localCommands, pushUser, onSessionStarted, sendToAgent, setIsLoading],
+    [
+      localCommands,
+      pushUser,
+      onSessionStarted,
+      onTurnStart,
+      sendToAgent,
+      setIsLoading,
+    ],
   );
 
   const handleQuickAsk = useCallback(
     async (text: string, attachments?: Attachment[]): Promise<void> => {
       if (!text || isLoadingRef.current) return;
       setIsLoading(true);
+      onTurnStart?.();
       pushUser(`💭 ${text}`, "user-btw", attachments);
       await sendToAgent(`/btw ${text}`, attachments);
     },
-    [pushUser, sendToAgent, setIsLoading],
+    [pushUser, sendToAgent, setIsLoading, onTurnStart],
   );
 
   const handleAbort = useCallback(() => {
@@ -125,16 +136,18 @@ export function useChatActions({
   const handleApprove = useCallback(() => {
     chatInputRef.current?.clear();
     setIsLoading(true);
+    onTurnStart?.();
     pushUser("/approve", "user-approve");
     sendToAgent("/approve").catch(() => setIsLoading(false));
-  }, [chatInputRef, pushUser, sendToAgent, setIsLoading]);
+  }, [chatInputRef, pushUser, sendToAgent, setIsLoading, onTurnStart]);
 
   const handleDeny = useCallback(() => {
     chatInputRef.current?.clear();
     setIsLoading(true);
+    onTurnStart?.();
     pushUser("/deny", "user-deny");
     sendToAgent("/deny").catch(() => setIsLoading(false));
-  }, [chatInputRef, pushUser, sendToAgent, setIsLoading]);
+  }, [chatInputRef, pushUser, sendToAgent, setIsLoading, onTurnStart]);
 
   return { handleSend, handleQuickAsk, handleAbort, handleApprove, handleDeny };
 }

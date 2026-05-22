@@ -692,6 +692,15 @@ function setupIPC(): void {
           onToolProgress: (tool) => {
             event.sender.send("chat-tool-progress", tool);
           },
+          onReasoningDelta: (text) => {
+            event.sender.send("chat-reasoning-delta", text);
+          },
+          onThinkingDelta: (text) => {
+            event.sender.send("chat-thinking-delta", text);
+          },
+          onAgentStatus: (status) => {
+            event.sender.send("chat-agent-status", status);
+          },
           onUsage: (usage) => {
             event.sender.send("chat-usage", usage);
           },

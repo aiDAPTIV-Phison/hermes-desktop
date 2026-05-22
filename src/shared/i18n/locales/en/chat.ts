@@ -45,6 +45,10 @@ export default {
   categoryTools: "Tools",
   categoryInfo: "Info",
   noUsageData: "No usage data yet. Send a message first.",
+  reasoningTitle: "Reasoning",
+  reasoningStreaming: "Reasoning…",
+  contextUsage: "Context window usage",
+  compressionCount: "cmp {{count}}",
   commands: {
     new: "Start a new chat",
     clear: "Clear conversation history",

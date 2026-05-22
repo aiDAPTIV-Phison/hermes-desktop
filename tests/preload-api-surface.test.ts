@@ -121,6 +121,9 @@ describe("Legacy APIs preserved (backward compat)", () => {
     "onChatChunk",
     "onChatDone",
     "onChatToolProgress",
+    "onChatReasoningDelta",
+    "onChatThinkingDelta",
+    "onChatAgentStatus",
     "onChatUsage",
     "onChatError",
     // Gateway

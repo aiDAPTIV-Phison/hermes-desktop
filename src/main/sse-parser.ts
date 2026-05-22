@@ -2,6 +2,8 @@
  * Extracted SSE parsing logic — testable without Electron or HTTP.
  */
 
+import type { AgentStatusPayload } from "../shared/agent-stream";
+
 export interface ParsedUsage {
   promptTokens: number;
   completionTokens: number;
@@ -14,6 +16,9 @@ export interface ParsedUsage {
 export interface SseCallbacks {
   onChunk: (text: string) => void;
   onToolProgress?: (tool: string) => void;
+  onReasoningDelta?: (text: string) => void;
+  onThinkingDelta?: (text: string) => void;
+  onAgentStatus?: (status: AgentStatusPayload) => void;
   onUsage?: (usage: ParsedUsage) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
@@ -22,6 +27,23 @@ export interface SseCallbacks {
 /** Tool progress pattern: `emoji tool_name` or `emoji description` */
 const toolProgressRe = /^`([^\s`]+)\s+([^`]+)`$/;
 
+function parseStatusPayload(raw: unknown): AgentStatusPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const p = raw as Record<string, unknown>;
+  const kind = typeof p.kind === "string" ? p.kind : "status";
+  const text = typeof p.text === "string" ? p.text : "";
+  const status: AgentStatusPayload = { kind, text };
+  if (typeof p.hybrid_tier === "string") status.hybrid_tier = p.hybrid_tier;
+  if (typeof p.hybrid_escalated === "boolean") {
+    status.hybrid_escalated = p.hybrid_escalated;
+  }
+  if (typeof p.model === "string") status.model = p.model;
+  if (p.usage && typeof p.usage === "object") {
+    status.usage = p.usage as AgentStatusPayload["usage"];
+  }
+  return status;
+}
+
 /**
  * Process a custom SSE event (e.g. hermes.tool.progress).
  * Returns true if the event was handled.
@@ -29,7 +51,10 @@ const toolProgressRe = /^`([^\s`]+)\s+([^`]+)`$/;
 export function processCustomEvent(
   eventType: string,
   data: string,
-  cb: Pick<SseCallbacks, "onToolProgress">,
+  cb: Pick<
+    SseCallbacks,
+    "onToolProgress" | "onReasoningDelta" | "onThinkingDelta" | "onAgentStatus"
+  >,
 ): boolean {
   if (eventType === "hermes.tool.progress" && cb.onToolProgress) {
     try {
@@ -42,6 +67,45 @@ export function processCustomEvent(
       /* malformed — skip */
     }
   }
+
+  if (eventType === "hermes.reasoning.delta" && cb.onReasoningDelta) {
+    try {
+      const payload = JSON.parse(data);
+      const text = payload?.text;
+      if (typeof text === "string" && text) {
+        cb.onReasoningDelta(text);
+        return true;
+      }
+    } catch {
+      /* malformed — skip */
+    }
+  }
+
+  if (eventType === "hermes.thinking.delta" && cb.onThinkingDelta) {
+    try {
+      const payload = JSON.parse(data);
+      const text = payload?.text;
+      if (typeof text === "string" && text) {
+        cb.onThinkingDelta(text);
+        return true;
+      }
+    } catch {
+      /* malformed — skip */
+    }
+  }
+
+  if (eventType === "hermes.status.update" && cb.onAgentStatus) {
+    try {
+      const payload = parseStatusPayload(JSON.parse(data));
+      if (payload) {
+        cb.onAgentStatus(payload);
+        return true;
+      }
+    } catch {
+      /* malformed — skip */
+    }
+  }
+
   return false;
 }
 

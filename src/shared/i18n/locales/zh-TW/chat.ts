@@ -31,6 +31,10 @@ export default {
   categoryTools: "工具",
   categoryInfo: "資訊",
   noUsageData: "目前沒有使用資料。請先傳送一則訊息。",
+  reasoningTitle: "推理過程",
+  reasoningStreaming: "推理中…",
+  contextUsage: "上下文使用量",
+  compressionCount: "壓縮 {{count}} 次",
   commands: {
     new: "開始新對話",
     clear: "清除對話歷史",

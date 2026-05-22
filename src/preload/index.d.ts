@@ -211,6 +211,11 @@ interface HermesAPI {
   onChatChunk: (callback: (chunk: string) => void) => () => void;
   onChatDone: (callback: (sessionId?: string) => void) => () => void;
   onChatToolProgress: (callback: (tool: string) => void) => () => void;
+  onChatReasoningDelta: (callback: (text: string) => void) => () => void;
+  onChatThinkingDelta: (callback: (text: string) => void) => () => void;
+  onChatAgentStatus: (
+    callback: (status: import("../shared/agent-stream").AgentStatusPayload) => void,
+  ) => () => void;
   onChatUsage: (
     callback: (usage: {
       promptTokens: number;

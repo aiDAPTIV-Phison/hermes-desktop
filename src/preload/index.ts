@@ -234,6 +234,31 @@ const hermesAPI = {
     return () => ipcRenderer.removeListener("chat-tool-progress", handler);
   },
 
+  onChatReasoningDelta: (callback: (text: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, text: string): void =>
+      callback(text);
+    ipcRenderer.on("chat-reasoning-delta", handler);
+    return () => ipcRenderer.removeListener("chat-reasoning-delta", handler);
+  },
+
+  onChatThinkingDelta: (callback: (text: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, text: string): void =>
+      callback(text);
+    ipcRenderer.on("chat-thinking-delta", handler);
+    return () => ipcRenderer.removeListener("chat-thinking-delta", handler);
+  },
+
+  onChatAgentStatus: (
+    callback: (status: import("../shared/agent-stream").AgentStatusPayload) => void,
+  ): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      status: import("../shared/agent-stream").AgentStatusPayload,
+    ): void => callback(status);
+    ipcRenderer.on("chat-agent-status", handler);
+    return () => ipcRenderer.removeListener("chat-agent-status", handler);
+  },
+
   onChatUsage: (
     callback: (usage: {
       promptTokens: number;
