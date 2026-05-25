@@ -7,7 +7,6 @@ import {
 
 interface ChatAgentStatusProps {
   status: AgentStatusPayload | null;
-  thinkingHint: string | null;
 }
 
 function formatContext(usage: AgentStatusPayload["usage"]): string | null {
@@ -23,49 +22,98 @@ function formatContext(usage: AgentStatusPayload["usage"]): string | null {
   return `${usedK}/${maxK}${pctStr}`;
 }
 
+export function isAgentCompressing(
+  status: AgentStatusPayload | null,
+): boolean {
+  if (!status) return false;
+  if (status.kind === "compressing") return true;
+  return (status.hybrid_tier ?? "").trim().toLowerCase() === "compressing";
+}
+
+/** Human-readable in-flight compression line from SSE status.text */
+export function getCompressionProgressText(
+  status: AgentStatusPayload | null,
+): string | null {
+  if (!isAgentCompressing(status)) return null;
+  const raw = status?.text?.trim();
+  if (!raw) return null;
+  return raw.replace(/^⠋\s*/, "").trim() || null;
+}
+
+export function hasAgentStatusContent(
+  status: AgentStatusPayload | null,
+): boolean {
+  if (!status) return false;
+  if (isAgentCompressing(status)) return true;
+  const tier = status.hybrid_tier?.trim();
+  const model = status.model?.trim();
+  const contextLabel = status.usage ? formatContext(status.usage) : null;
+  const compressions = status.usage?.compressions;
+  return Boolean(
+    tier ||
+      model ||
+      contextLabel ||
+      (typeof compressions === "number" && compressions > 0),
+  );
+}
+
+function formatTierDisplay(tier?: string, escalated?: boolean): string | null {
+  const normalized = (tier ?? "").trim().toLowerCase();
+  if (!normalized) return null;
+  if (normalized === "compressing") return "COMPRESSION";
+  if (normalized === "edge") return "EDGE";
+  if (normalized === "cloud") return "CLOUD";
+  const fallback = hybridTierLabel(tier, escalated);
+  return fallback ? fallback.toUpperCase() : normalized.toUpperCase();
+}
+
+function routingTierClass(tier?: string): string {
+  const normalized = (tier ?? "").trim().toLowerCase();
+  if (normalized === "compressing") return "routing-tier--compressing";
+  if (normalized === "edge") return "routing-tier--edge";
+  if (normalized === "cloud") return "routing-tier--cloud";
+  return "routing-tier--neutral";
+}
+
 export const ChatAgentStatus = memo(function ChatAgentStatus({
   status,
-  thinkingHint,
 }: ChatAgentStatusProps): React.JSX.Element | null {
   const { t } = useI18n();
 
-  const tier = status?.hybrid_tier;
-  const badge = hybridTierLabel(tier, status?.hybrid_escalated);
-  const contextLabel = status?.usage ? formatContext(status.usage) : null;
-  const compressions = status?.usage?.compressions;
-  const statusText =
-    (status?.text && status.kind !== "usage" ? status.text : "") ||
-    thinkingHint ||
-    "";
-
-  if (!badge && !statusText && !contextLabel) {
+  if (!hasAgentStatusContent(status)) {
     return null;
   }
 
-  const tierClass = tier
-    ? `chat-agent-status-tier chat-agent-status-tier-${tier.replace(/[^a-z0-9_-]/g, "")}`
-    : "";
+  const tier = status?.hybrid_tier;
+  const tierLabel = formatTierDisplay(tier, status?.hybrid_escalated);
+  const tierClass = routingTierClass(tier);
+  const modelName =
+    status?.model?.trim() || status?.usage?.model?.trim() || null;
+  const contextLabel = status?.usage ? formatContext(status.usage) : null;
+  const compressions = status?.usage?.compressions;
 
   return (
-    <div className="chat-agent-status" role="status" aria-live="polite">
-      {statusText ? (
-        <span className="chat-agent-status-text" title={statusText}>
-          {statusText}
-        </span>
-      ) : null}
-      {badge ? (
-        <span className={`chat-agent-status-badge ${tierClass}`}>{badge}</span>
-      ) : null}
-      {contextLabel ? (
-        <span className="chat-agent-status-context" title={t("chat.contextUsage")}>
-          {contextLabel}
-        </span>
-      ) : null}
-      {typeof compressions === "number" && compressions > 0 ? (
-        <span className="chat-agent-status-compressions">
-          {t("chat.compressionCount", { count: compressions })}
-        </span>
-      ) : null}
+    <div className="chat-routing-banner fade-in" role="status" aria-live="polite">
+      <div className="chat-routing-info">
+        {tierLabel ? (
+          <span className={`routing-tier ${tierClass}`}>{tierLabel}</span>
+        ) : null}
+        {modelName ? (
+          <span className="routing-model" title={modelName}>
+            {modelName}
+          </span>
+        ) : null}
+        {contextLabel ? (
+          <span className="routing-usage" title={t("chat.contextUsage")}>
+            {contextLabel}
+          </span>
+        ) : null}
+        {typeof compressions === "number" && compressions > 0 ? (
+          <span className="routing-usage">
+            {t("chat.compressionCount", { count: compressions })}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 });

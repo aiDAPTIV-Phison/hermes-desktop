@@ -1467,8 +1467,11 @@ app.whenReady().then(() => {
   createWindow();
   setupUpdater();
 
-  // Auto-start SSH tunnel if configured
+  // Auto-start gateway (local mode) or SSH tunnel if configured
   const conn = getConnectionConfig();
+  if (conn.mode === "local" && !isRemoteMode() && !isGatewayRunning()) {
+    startGateway();
+  }
   if (conn.mode === "ssh" && conn.ssh.host) {
     (async () => {
       if (!(await sshGatewayStatus(conn.ssh))) {

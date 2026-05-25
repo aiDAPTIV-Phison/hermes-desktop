@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatHeader } from "./ChatHeader";
-import { ChatAgentStatus } from "./ChatAgentStatus";
+import { ChatCompactionIndicator } from "./ChatCompactionIndicator";
 import { ChatReasoningPanel } from "./ChatReasoningPanel";
 import { ChatEmptyState } from "./ChatEmptyState";
 import type { AgentStatusPayload } from "../../../../shared/agent-stream";
@@ -62,7 +62,11 @@ function Chat({
     };
   }, []);
 
-  const { containerRef, bottomRef } = useChatScroll(messages);
+  const { containerRef, bottomRef } = useChatScroll(messages, {
+    isLoading,
+    agentStatus,
+    thinkingHint,
+  });
   const modelConfig = useModelConfig(profile);
   const {
     fastMode,
@@ -234,25 +238,25 @@ function Chat({
         onClear={handleClear}
       />
 
-      <ChatAgentStatus status={agentStatus} thinkingHint={thinkingHint} />
-
       <ChatReasoningPanel
         reasoning={reasoning}
         streaming={reasoningStreaming && isLoading}
       />
 
       <div className="chat-messages" ref={containerRef}>
+        <ChatCompactionIndicator agentStatus={agentStatus} />
         {messages.length === 0 ? (
           <ChatEmptyState onSelectSuggestion={handleSuggestion} />
-        ) : (
-          <MessageList
-            messages={messages}
-            isLoading={isLoading}
-            toolProgress={toolProgress}
-            onApprove={actions.handleApprove}
-            onDeny={actions.handleDeny}
-          />
-        )}
+        ) : null}
+        <MessageList
+          messages={messages}
+          isLoading={isLoading}
+          toolProgress={toolProgress}
+          agentStatus={agentStatus}
+          thinkingHint={thinkingHint}
+          onApprove={actions.handleApprove}
+          onDeny={actions.handleDeny}
+        />
         <div ref={bottomRef} />
       </div>
 

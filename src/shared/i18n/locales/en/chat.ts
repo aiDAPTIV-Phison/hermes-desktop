@@ -49,6 +49,8 @@ export default {
   reasoningStreaming: "Reasoning…",
   contextUsage: "Context window usage",
   compressionCount: "cmp {{count}}",
+  compactionActive: "Compressing context…",
+  compactionComplete: "Context compacted",
   commands: {
     new: "Start a new chat",
     clear: "Clear conversation history",

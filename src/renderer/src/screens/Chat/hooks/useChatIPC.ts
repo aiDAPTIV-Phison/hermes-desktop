@@ -26,7 +26,14 @@ function mergeAgentStatus(
 ): AgentStatusPayload | null {
   if (next.kind === "ready") {
     return prev?.usage
-      ? { kind: "ready", text: "", usage: prev.usage }
+      ? {
+          kind: "ready",
+          text: "",
+          usage: prev.usage,
+          hybrid_tier: prev.hybrid_tier,
+          hybrid_escalated: prev.hybrid_escalated,
+          model: prev.model,
+        }
       : null;
   }
   if (next.kind === "usage" && next.usage) {
@@ -36,6 +43,34 @@ function mergeAgentStatus(
       usage: next.usage,
       hybrid_tier: prev?.hybrid_tier,
       hybrid_escalated: prev?.hybrid_escalated,
+      model: next.model ?? prev?.model ?? next.usage?.model,
+    };
+  }
+  const tierNorm = (next.hybrid_tier ?? "").trim().toLowerCase();
+  if (next.kind === "compressing" || tierNorm === "compressing") {
+    return {
+      kind: "compressing",
+      text: next.text?.trim() || prev?.text || "",
+      hybrid_tier: "compressing",
+      hybrid_escalated: false,
+      model: next.model ?? prev?.model,
+      usage: prev?.usage,
+    };
+  }
+  if (next.kind === "compressed") {
+    return {
+      kind: "compressed",
+      text: next.text?.trim() || prev?.text || "",
+      hybrid_tier: prev?.hybrid_tier,
+      hybrid_escalated: prev?.hybrid_escalated,
+      model: prev?.model,
+      usage: prev?.usage,
+    };
+  }
+  if (next.kind === "hybrid" || next.hybrid_tier) {
+    return {
+      ...next,
+      usage: next.usage ?? prev?.usage,
       model: next.model ?? prev?.model,
     };
   }
@@ -78,9 +113,29 @@ export function useChatIPC({
       setIsLoading(false);
       setReasoningStreaming(false);
       setThinkingHint(null);
-      setAgentStatus((prev) =>
-        prev?.usage ? { kind: "ready", text: "", usage: prev.usage } : null,
-      );
+      setAgentStatus((prev) => {
+        if (!prev) return null;
+        if (prev.usage) {
+          return {
+            kind: "ready",
+            text: "",
+            usage: prev.usage,
+            hybrid_tier: prev.hybrid_tier,
+            hybrid_escalated: prev.hybrid_escalated,
+            model: prev.model ?? prev.usage?.model,
+          };
+        }
+        if (prev.hybrid_tier || prev.model) {
+          return {
+            kind: "ready",
+            text: "",
+            hybrid_tier: prev.hybrid_tier,
+            hybrid_escalated: prev.hybrid_escalated,
+            model: prev.model,
+          };
+        }
+        return null;
+      });
     });
 
     const cleanupError = window.hermesAPI.onChatError((error) => {
@@ -120,8 +175,19 @@ export function useChatIPC({
 
     const cleanupAgentStatus = window.hermesAPI.onChatAgentStatus((status) => {
       setAgentStatus((prev) => mergeAgentStatus(prev, status));
-      if (status.kind === "hybrid" || status.kind === "compressing") {
+      const tierNorm = (status.hybrid_tier ?? "").trim().toLowerCase();
+      const compressing =
+        status.kind === "compressing" || tierNorm === "compressing";
+      if (compressing) {
+        const progress = (status.text ?? "")
+          .replace(/^⠋\s*/, "")
+          .trim();
+        if (progress) setToolProgress(progress);
         setThinkingHint(null);
+      } else if (status.kind === "hybrid") {
+        setThinkingHint(null);
+      } else if (status.kind === "ready") {
+        setToolProgress(null);
       }
     });
 

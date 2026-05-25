@@ -35,6 +35,8 @@ export default {
   reasoningStreaming: "推理中…",
   contextUsage: "上下文使用量",
   compressionCount: "壓縮 {{count}} 次",
+  compactionActive: "正在壓縮上下文…",
+  compactionComplete: "上下文已壓縮",
   commands: {
     new: "開始新對話",
     clear: "清除對話歷史",

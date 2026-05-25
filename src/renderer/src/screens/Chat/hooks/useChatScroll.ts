@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
+import type { AgentStatusPayload } from "../../../../../shared/agent-stream";
+import { hasAgentStatusContent } from "../ChatAgentStatus";
 import type { ChatMessage } from "../types";
+
+export interface ChatScrollOptions {
+  isLoading?: boolean;
+  agentStatus?: AgentStatusPayload | null;
+  thinkingHint?: string | null;
+}
 
 /**
  * Auto-scroll behavior for the chat messages container.
@@ -8,10 +16,15 @@ import type { ChatMessage } from "../types";
  * - Re-engages auto-scroll when a new user message is sent.
  * - Exposes the container ref and a bottom sentinel ref to be placed in JSX.
  */
-export function useChatScroll(messages: ChatMessage[]): {
+export function useChatScroll(
+  messages: ChatMessage[],
+  options: ChatScrollOptions = {},
+): {
   containerRef: React.RefObject<HTMLDivElement | null>;
   bottomRef: React.RefObject<HTMLDivElement | null>;
 } {
+  const { isLoading = false, agentStatus = null, thinkingHint = null } =
+    options;
   const containerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const userScrolledUpRef = useRef(false);
@@ -49,6 +62,13 @@ export function useChatScroll(messages: ChatMessage[]): {
       scrollToBottom();
     }
   }, [messages, scrollToBottom]);
+
+  // Follow status / loading tail updates at the bottom of the thread
+  useEffect(() => {
+    if (isLoading || hasAgentStatusContent(agentStatus)) {
+      scrollToBottom();
+    }
+  }, [isLoading, agentStatus, scrollToBottom]);
 
   return { containerRef, bottomRef };
 }
